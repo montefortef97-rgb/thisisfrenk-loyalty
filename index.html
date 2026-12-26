@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Thisisfrenk Tattoo — Scheda Fedeltà</title>
+  <style>
+    :root {
+      --bg: #111111;
+      --card: #1a1917;
+      --gold: #d4af37;
+      --gold-soft: rgba(212, 175, 55, 0.16);
+      --text: #f5f2eb;
+      --muted: #b8b2a6;
+      --border: rgba(212, 175, 55, 0.28);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      justify-content: center;
+      padding: 20px 14px;
+    }
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 24px 20px;
+      text-align: center;
+    }
+    h1 { margin: 0 0 6px; font-size: 1.35rem; letter-spacing: 0.08em; }
+    .sub { color: var(--gold); font-size: 0.85rem; letter-spacing: 0.12em; margin-bottom: 18px; }
+    .reward {
+      background: var(--gold-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin: 14px 0;
+      font-size: 0.95rem;
+    }
+    .info {
+      background: rgba(255,255,255,0.03);
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 0.88rem;
+      color: var(--muted);
+      margin-bottom: 18px;
+    }
+    .qr-box {
+      width: 188px;
+      height: 188px;
+      margin: 0 auto 10px;
+      padding: 12px;
+      background: #ffffff;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .qr-box svg { width: 100%; height: 100%; display: block; }
+    .client-id { color: var(--muted); font-size: 0.9rem; margin-bottom: 18px; }
+    button {
+      width: 100%;
+      border: 0;
+      border-radius: 12px;
+      padding: 14px 16px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      margin-bottom: 10px;
+    }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    .btn-gold { background: var(--gold); color: #111111; }
+    .btn-staff {
+      background: rgba(212, 175, 55, 0.14);
+      color: var(--gold);
+      border: 1px solid var(--border);
+      font-weight: 700;
+    }
+    .btn-dark {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid rgba(255,255,255,0.16);
+      font-weight: 600;
+    }
+    .status { min-height: 20px; font-size: 0.86rem; color: var(--gold); margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>THISISFRENK TATTOO</h1>
+    <div class="sub">SCHEDA FEDELTÀ · 5 TIMBRI</div>
+
+    <div class="reward">
+      <strong>5 TIMBRI: IN REGALO</strong><br />
+      Tatuaggio 10×10 in bianco e nero
+    </div>
+
+    <div id="stampsText" style="font-weight:700; margin-bottom:12px;">TIMBRI RACCOLTI: 0 / 5</div>
+
+    <div class="info">
+      <strong style="color:var(--gold);">Invita un amico e ricevi 1 timbro</strong><br />
+      Mostra la scheda in studio per convalidare il timbro
+    </div>
+
+    <div class="qr-box" id="qrContainer" aria-label="QR Code Cliente"></div>
+    <div class="client-id" id="clientIdText">ID Cliente: #TF-0000</div>
+
+    <button class="btn-gold" id="inviteBtn" type="button">Invita un amico</button>
+    <button class="btn-staff" id="stampBtn" type="button">Aggiungi timbro (PIN Staff)</button>
+    <button class="btn-dark" id="resetBtn" type="button">Azzera timbri (PIN Staff)</button>
+    <div class="status" id="statusMsg"></div>
+  </main>
+
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbx-35xY4sSIjfCsCw7tzPmgybg9KqCef3uUDIohsWolLEkJRpN_9hH-GteaUCOdTI7P2g/exec";
+    const ID_STORAGE_KEY = "tf_loyalty_client_id_v1";
+
+    const stampsText = document.getElementById("stampsText");
+    const clientIdText = document.getElementById("clientIdText");
+    const statusMsg = document.getElementById("statusMsg");
+    const stampBtn = document.getElementById("stampBtn");
+    const resetBtn = document.getElementById("resetBtn");
+
+    function getOrCreateLocalId() {
+      let id = "";
+      try { id = (localStorage.getItem(ID_STORAGE_KEY) || "").trim(); } catch (_) {}
+      if (!id) {
+        const rand = Math.floor(1000 + Math.random() * 9000);
+        id = "TF-" + rand;
+        try { localStorage.setItem(ID_STORAGE_KEY, id); } catch (_) {}
+      }
+      return id;
+    }
+
+    const state = { id: getOrCreateLocalId(), stamps: 0 };
+
+    function renderQrSvg(text) {
+      const size = 21;
+      const grid = Array.from({ length: size }, () => Array(size).fill(0));
+
+      function drawFinder(r, c) {
+        for (let dr = -1; dr <= 7; dr++) {
+          for (let dc = -1; dc <= 7; dc++) {
+            const rr = r + dr, cc = c + dc;
+            if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue;
+            const onBorder = dr === 0 || dr === 6 || dc === 0 || dc === 6;
+            const inCenter = dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4;
+            grid[rr][cc] = (onBorder || inCenter) ? 1 : 0;
+          }
+        }
+      }
+
+      drawFinder(0, 0);
+      drawFinder(0, size - 7);
+      drawFinder(size - 7, 0);
+
+      for (let i = 8; i < size - 8; i++) {
+        grid[6][i] = i % 2 === 0 ? 1 : 0;
+        grid[i][6] = i % 2 === 0 ? 1 : 0;
+      }
+
+      let hash = 2166136261;
+      for (let i = 0; i < text.length; i++) {
+        hash ^= text.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          const inFinderArea =
+            (r < 8 && c < 8) ||
+            (r < 8 && c >= size - 8) ||
+            (r >= size - 8 && c < 8) ||
+            r === 6 || c === 6;
+          if (inFinderArea) continue;
+          const mix = (hash ^ Math.imul(r + 1, 73856093) ^ Math.imul(c + 1, 19349663)) >>> 0;
+          grid[r][c] = (mix % 3 === 0) ? 1 : 0;
+        }
+      }
+
+      let rects = "";
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          if (grid[r][c]) {
+            rects += `<rect x="${c}" y="${r}" width="1" height="1" fill="#111111"/>`;
+          }
+        }
+      }
+      document.getElementById("qrContainer").innerHTML =
+        `<svg viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges">${rects}</svg>`;
+    }
+
+    function refreshUI() {
+      stampsText.textContent = `TIMBRI RACCOLTI: ${state.stamps} / 5`;
+      clientIdText.textContent = `ID Cliente: #${state.id}`;
+      const shareUrl = `${window.location.origin}${window.location.pathname}?ref=${encodeURIComponent(state.id)}`;
+      renderQrSvg(shareUrl);
+    }
+
+    async function apiGet(id) {
+      const res = await fetch(`${API_URL}?action=get&id=${encodeURIComponent(id)}`);
+      return res.json();
+    }
+
+    async function apiPost(payload) {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      return res.json();
+    }
+
+    async function syncWithSheet() {
+      statusMsg.textContent = "Sincronizzazione scheda...";
+      const params = new URLSearchParams(window.location.search);
+      const invitedBy = (params.get("ref") || "").trim();
+
+      try {
+        await apiPost({
+          action: "register",
+          id: state.id,
+          invited_by: invitedBy && invitedBy !== state.id ? invitedBy : ""
+        });
+        const data = await apiGet(state.id);
+        if (data && data.ok && typeof data.stamps === "number") {
+          state.stamps = data.stamps;
+          refreshUI();
+          statusMsg.textContent = "";
+        } else {
+          statusMsg.textContent = data && data.error ? data.error : "Scheda pronta.";
+        }
+      } catch (_) {
+        statusMsg.textContent = "Impossibile sincronizzare con il foglio.";
+      }
+    }
+
+    document.getElementById("inviteBtn").addEventListener("click", async () => {
+      const shareUrl = `${window.location.origin}${window.location.pathname}?ref=${encodeURIComponent(state.id)}`;
+      const msg = `Ciao! Ti invito da Thisisfrenk Tattoo. Apri la mia scheda fedeltà qui: ${shareUrl} (Codice: ${state.id})`;
+      const waUrl = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+
+      const opened = window.open(waUrl, "_blank", "noopener,noreferrer");
+      if (!opened) {
+        if (navigator.clipboard) {
+          try { await navigator.clipboard.writeText(msg); } catch (_) {}
+        }
+        statusMsg.textContent = "Invito copiato! Incollalo su WhatsApp.";
+      } else {
+        statusMsg.textContent = "WhatsApp aperto con il tuo invito.";
+      }
+    });
+
+    stampBtn.addEventListener("click", async () => {
+      const pin = prompt("Inserisci il PIN Staff per aggiungere 1 timbro:");
+      if (pin === null) return;
+      stampBtn.disabled = true;
+      statusMsg.textContent = "Convalida timbro...";
+      try {
+        const res = await apiPost({ action: "add_stamp", id: state.id, pin: pin.trim() });
+        if (res && res.ok) {
+          state.stamps = typeof res.stamps === "number" ? res.stamps : state.stamps + 1;
+          refreshUI();
+          statusMsg.textContent = res.referral_bonus
+            ? "Timbro aggiunto + bonus invito attivato!"
+            : "Timbro aggiunto sul foglio.";
+        } else {
+          statusMsg.textContent = (res && res.error) || "PIN errato o errore.";
+        }
+      } catch (_) {
+        statusMsg.textContent = "Errore di rete durante l'aggiunta.";
+      } finally {
+        stampBtn.disabled = false;
+      }
+    });
+
+    resetBtn.addEventListener("click", async () => {
+      const pin = prompt("Inserisci il PIN Staff per azzerare i timbri:");
+      if (pin === null) return;
+      resetBtn.disabled = true;
+      statusMsg.textContent = "Azzeramento in corso...";
+      try {
+        const res = await apiPost({ action: "reset", id: state.id, pin: pin.trim() });
+        if (res && res.ok) {
+          state.stamps = 0;
+          refreshUI();
+          statusMsg.textContent = "Timbri azzerati sul foglio.";
+        } else {
+          statusMsg.textContent = (res && res.error) || "PIN errato o errore.";
+        }
+      } catch (_) {
+        statusMsg.textContent = "Errore di rete durante l'azzeramento.";
+      } finally {
+        resetBtn.disabled = false;
+      }
+    });
+
+    refreshUI();
+    syncWithSheet();
+  </script>
+</body>
+</html>
