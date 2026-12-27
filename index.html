@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Thisisfrenk Tattoo — Scheda Fedeltà</title>
+  <style>
+    :root {
+      --bg: #111111;
+      --card: #1a1917;
+      --gold: #d4af37;
+      --gold-soft: rgba(212, 175, 55, 0.16);
+      --text: #f5f2eb;
+      --muted: #b8b2a6;
+      --border: rgba(212, 175, 55, 0.28);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      justify-content: center;
+      padding: 20px 14px;
+    }
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 24px 20px;
+      text-align: center;
+    }
+    h1 { margin: 0 0 6px; font-size: 1.35rem; letter-spacing: 0.08em; }
+    .sub { color: var(--gold); font-size: 0.85rem; letter-spacing: 0.12em; margin-bottom: 18px; }
+    .reward {
+      background: var(--gold-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin: 14px 0;
+      font-size: 0.95rem;
+    }
+    .info {
+      background: rgba(255,255,255,0.03);
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 0.88rem;
+      color: var(--muted);
+      margin-bottom: 18px;
+    }
+    .qr-box {
+      width: 188px;
+      height: 188px;
+      margin: 0 auto 10px;
+      padding: 12px;
+      background: #ffffff;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .qr-box img, .qr-box canvas {
+      width: 164px !important;
+      height: 164px !important;
+      display: block;
+    }
+    .client-id { color: var(--muted); font-size: 0.9rem; margin-bottom: 18px; }
+    button {
+      width: 100%;
+      border: 0;
+      border-radius: 12px;
+      padding: 14px 16px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      margin-bottom: 10px;
+    }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    .btn-gold { background: var(--gold); color: #111111; }
+    .btn-staff {
+      background: rgba(212, 175, 55, 0.14);
+      color: var(--gold);
+      border: 1px solid var(--border);
+      font-weight: 700;
+    }
+    .btn-dark {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid rgba(255,255,255,0.16);
+      font-weight: 600;
+    }
+    .status { min-height: 20px; font-size: 0.86rem; color: var(--gold); margin-top: 4px; }
+  </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+</head>
+<body>
+  <main class="card">
+    <h1>THISISFRENK TATTOO</h1>
+    <div class="sub">SCHEDA FEDELTÀ · 5 TIMBRI</div>
+
+    <div class="reward">
+      <strong>5 TIMBRI: IN REGALO</strong><br />
+      Tatuaggio 10×10 in bianco e nero
+    </div>
+
+    <div id="stampsText" style="font-weight:700; margin-bottom:12px;">TIMBRI RACCOLTI: 0 / 5</div>
+
+    <div class="info">
+      <strong style="color:var(--gold);">Invita un amico e ricevi 1 timbro</strong><br />
+      Mostra la scheda in studio per convalidare il timbro
+    </div>
+
+    <div class="qr-box" id="qrContainer" aria-label="QR Code Cliente"></div>
+    <div class="client-id" id="clientIdText">ID Cliente: #TF-0000</div>
+
+    <button class="btn-gold" id="inviteBtn" type="button">Invita un amico</button>
+    <button class="btn-staff" id="stampBtn" type="button">Aggiungi timbro (PIN Staff)</button>
+    <button class="btn-dark" id="resetBtn" type="button">Azzera timbri (PIN Staff)</button>
+    <div class="status" id="statusMsg"></div>
+  </main>
+
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbx-35xY4sSIjfCsCw7tzPmgybg9KqCef3uUDIohsWolLEkJRpN_9hH-GteaUCOdTI7P2g/exec";
+    const ID_STORAGE_KEY = "tf_loyalty_client_id_v1";
+
+    const stampsText = document.getElementById("stampsText");
+    const clientIdText = document.getElementById("clientIdText");
+    const statusMsg = document.getElementById("statusMsg");
+    const stampBtn = document.getElementById("stampBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const qrContainer = document.getElementById("qrContainer");
+
+    function getOrCreateLocalId() {
+      let id = "";
+      try { id = (localStorage.getItem(ID_STORAGE_KEY) || "").trim(); } catch (_) {}
+      if (!id) {
+        const rand = Math.floor(1000 + Math.random() * 9000);
+        id = "TF-" + rand;
+        try { localStorage.setItem(ID_STORAGE_KEY, id); } catch (_) {}
+      }
+      return id;
+    }
+
+    const state = { id: getOr
