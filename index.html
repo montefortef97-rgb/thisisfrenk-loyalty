@@ -497,7 +497,8 @@
           statusMsg.textContent = "Dati e numero WhatsApp salvati.";
         } else if (phone) {
           rememberPendingWhatsApp(phone, waConsent);
-          statusMsg.textContent = "Dati salvati. Il numero verrà confermato dallo staff al prossimo timbro, sulla stessa tessera.";
+          statusMsg.textContent = "Conferma il numero con il PIN dello studio. I timbri resteranno invariati.";
+          openPinPanel("save_whatsapp");
         } else {
           statusMsg.textContent = "Dati salvati.";
         }
@@ -516,7 +517,7 @@
       staffConsentInput.checked = false;
       pinTitle.textContent = action === "reset"
         ? "Inserisci PIN per azzerare i timbri"
-        : "Inserisci PIN per aggiungere 1 timbro";
+        : action === "save_whatsapp" ? "Inserisci PIN per salvare WhatsApp senza modificare i timbri" : "Inserisci PIN per aggiungere 1 timbro";
       pinInput.value = "";
       pinPanel.classList.add("open");
       pinInput.focus();
@@ -573,20 +574,20 @@
 
       const phone = waSkip ? "" : cleanPhone(waPrompt.hidden ? phoneInput.value : staffPhoneInput.value);
       const consent = waPrompt.hidden ? consentInput.checked : staffConsentInput.checked;
-      if (action === "add_stamp" && !waSkip && ((phone && !validPhone(phone)) || (!waPrompt.hidden && !phone))) {
+      if ((action === "save_whatsapp" && !validPhone(phone)) || (action === "add_stamp" && !waSkip && ((phone && !validPhone(phone)) || (!waPrompt.hidden && !phone)))) {
         statusMsg.textContent = "Inserisci il numero con prefisso internazionale oppure continua senza WhatsApp.";
         return;
       }
       pinConfirmBtn.disabled = true;
       stampBtn.disabled = true;
       resetBtn.disabled = true;
-      statusMsg.textContent = action === "reset" ? "Azzeramento in corso..." : "Convalida timbro...";
+      statusMsg.textContent = action === "reset" ? "Azzeramento in corso..." : action === "save_whatsapp" ? "Salvataggio WhatsApp..." : "Convalida timbro...";
 
       try {
         const res = await apiPost({ action, id: state.id, pin, ...(action === "add_stamp" ? {
           wa_flow: true, expected_stamps: state.stamps, wa_skip: waSkip,
           ...(phone ? {wa_phone: phone, wa_consent: consent} : {})
-        } : {}) });
+        } : action === "save_whatsapp" ? {wa_phone: phone, wa_consent: consent} : {}) });
         if (res && res.needs_whatsapp === true) {
           if (typeof res.stamps === "number") state.stamps = res.stamps;
           refreshUI();
@@ -599,7 +600,11 @@
           return;
         }
         if (res && res.ok) {
-          if (action === "reset") {
+          if (action === "save_whatsapp") {
+            if (typeof res.stamps === "number") state.stamps = res.stamps;
+            clearPendingWhatsApp();
+            statusMsg.textContent = "Numero WhatsApp salvato sul foglio. Timbri invariati.";
+          } else if (action === "reset") {
             state.stamps = 0;
             statusMsg.textContent = "Timbri azzerati sul foglio.";
           } else {
@@ -617,6 +622,10 @@
           statusMsg.textContent = (res && res.error) || "PIN errato o errore.";
         }
       } catch (err) {
+        if (action === "save_whatsapp") {
+          statusMsg.textContent = "Salvataggio WhatsApp non verificato: controlla il foglio e riprova.";
+          return;
+        }
         try {
           const check = await apiGet(state.id);
           if (check && check.ok && typeof check.stamps === "number") {
