@@ -245,6 +245,14 @@
           <label for="birthDateInput">Data di nascita</label>
           <input id="birthDateInput" type="date" autocomplete="bday" />
         </div>
+        <div class="field">
+          <label for="phoneInput">Numero WhatsApp (facoltativo)</label>
+          <input id="phoneInput" type="tel" autocomplete="tel" placeholder="+39 333 1234567" />
+        </div>
+        <label style="display:flex;align-items:flex-start;gap:8px;font-size:.81rem;text-align:left;margin:10px 0;color:var(--muted)">
+          <input id="consentInput" type="checkbox" style="width:auto;flex-shrink:0;margin-top:3px" />
+          Acconsento a ricevere su WhatsApp gli avvisi del mio premio fedeltà. Posso revocare il consenso contattando lo studio.
+        </label>
         <button class="action-btn btn-staff" id="saveProfileBtn" type="button" style="margin-bottom:0;">Salva dati scheda</button>
       </div>
 
@@ -255,6 +263,14 @@
       <div class="pin-panel" id="pinPanel">
         <div id="pinTitle" style="font-size:0.9rem; margin-bottom:8px; color:var(--gold);">Inserisci PIN</div>
         <input id="pinInput" type="password" inputmode="numeric" maxlength="8" placeholder="PIN" autocomplete="off" />
+        <div id="waPrompt" hidden style="margin:12px 0;text-align:left">
+          <div style="font-size:.9rem;color:var(--gold);margin-bottom:8px">Completa la tua tessera esistente</div>
+          <p style="font-size:.82rem;margin:0 0 8px">Aggiungi il numero WhatsApp: manterrai il tuo nome, ID e tutti i timbri.</p>
+          <label for="staffPhoneInput" style="font-size:.82rem">Numero WhatsApp</label>
+          <input id="staffPhoneInput" type="tel" autocomplete="tel" placeholder="+39 333 1234567" />
+          <label style="display:flex;gap:8px;font-size:.8rem;margin:8px 0"><input id="staffConsentInput" type="checkbox" style="width:auto;margin:2px 0;flex-shrink:0" /> Acconsento a ricevere gli avvisi del premio via WhatsApp.</label>
+          <button type="button" class="action-btn btn-dark" id="waSkipBtn" style="margin:5px 0">Continua senza WhatsApp</button>
+        </div>
         <div class="pin-actions">
           <button class="btn-gold" id="pinConfirmBtn" type="button">Conferma</button>
           <button class="btn-dark" id="pinCancelBtn" type="button">Annulla</button>
@@ -278,7 +294,8 @@
       <div class="rules-box">
         <h2>Regolamento Loyalty Club</h2>
         <ul>
-          <li>Registrazione con nome, cognome e data di nascita collegata alla scheda.</li>
+          <li>Registrazione con nome, cognome e data di nascita collegata alla scheda. Il numero WhatsApp è facoltativo e gli avvisi richiedono il consenso.</li>
+          <li>Se al secondo timbro manca il numero, lo staff può aggiungerlo all'ID esistente senza creare nuove tessere. Puoi proseguire anche senza WhatsApp.</li>
           <li>1 timbro per seduta completata in studio.</li>
           <li>Al 5° timbro sblocchi il 6° tatuaggio omaggio (dimensione massima 10×10 cm in bianco e nero).</li>
           <li>Il premio non è cumulabile né cedibile a terzi.</li>
@@ -287,7 +304,7 @@
     </section>
 
     <div class="status" id="statusMsg"></div>
-    <div class="home-tip">Consiglio: salvala sulla schermata Home del telefono per riaprirla sempre dallo stesso browser.</div>
+    <div class="home-tip">Salva la tessera sulla schermata Home e riaprila dallo stesso browser. Se cambi telefono o perdi l’ID, contatta lo studio prima di creare una nuova scheda.</div>
   </main>
 
   <script>
@@ -311,7 +328,16 @@
     const pinConfirmBtn = document.getElementById("pinConfirmBtn");
     const pinCancelBtn = document.getElementById("pinCancelBtn");
 
+    const phoneInput = document.getElementById("phoneInput");
+    const consentInput = document.getElementById("consentInput");
+    const waPrompt = document.getElementById("waPrompt");
+    const staffPhoneInput = document.getElementById("staffPhoneInput");
+    const staffConsentInput = document.getElementById("staffConsentInput");
+    const waSkipBtn = document.getElementById("waSkipBtn");
+    let waSkip = false;
     let pendingAction = null;
+    const validPhone = phone => /^\+[1-9][0-9]{7,14}$/.test(phone);
+    const cleanPhone = value => String(value || "").trim().replace(/[\s().-]/g, "");
 
     document.querySelectorAll(".tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -325,8 +351,7 @@
       let id = "";
       try { id = (localStorage.getItem(ID_STORAGE_KEY) || "").trim(); } catch (_) {}
       if (!id) {
-        const rand = Math.floor(1000 + Math.random() * 9000);
-        id = "TF-" + rand;
+        id = "TF-" + Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("");
         try { localStorage.setItem(ID_STORAGE_KEY, id); } catch (_) {}
       }
       return id;
@@ -360,6 +385,18 @@
 
     fullNameInput.value = state.full_name;
     birthDateInput.value = state.birth_date;
+    try {
+      const queued = JSON.parse(localStorage.getItem("tf_loyalty_wa_pending_" + state.id) || "null");
+      if (queued) { phoneInput.value = queued.phone || ""; consentInput.checked = queued.consent === true; }
+    } catch (_) {}
+    function clearPendingWhatsApp() {
+      try { localStorage.removeItem("tf_loyalty_wa_pending_" + state.id); } catch (_) {}
+      phoneInput.value = "";
+      consentInput.checked = false;
+    }
+    function rememberPendingWhatsApp(phone, consent) {
+      try { localStorage.setItem("tf_loyalty_wa_pending_" + state.id, JSON.stringify({phone, consent})); } catch (_) {}
+    }
 
     function getShareUrl() {
       return `${window.location.origin}${window.location.pathname}`;
@@ -403,12 +440,7 @@
     async function syncWithSheet(showLoading = true) {
       if (showLoading) statusMsg.textContent = "Sincronizzazione scheda...";
       try {
-        await apiPost({
-          action: "register",
-          id: state.id,
-          full_name: state.full_name,
-          birth_date: state.birth_date
-        });
+        // Aprire la pagina non crea più una tessera vuota o duplicata.
         const data = await apiGet(state.id);
         if (data && data.ok) {
           if (typeof data.stamps === "number") state.stamps = data.stamps;
@@ -434,6 +466,16 @@
     }
 
     saveProfileBtn.addEventListener("click", async () => {
+      const phone = cleanPhone(phoneInput.value);
+      if ((phone && !validPhone(phone)) || (consentInput.checked && !phone)) {
+        statusMsg.textContent = "Inserisci un numero valido con prefisso internazionale, per esempio +393331234567.";
+        return;
+      }
+      if (!fullNameInput.value.trim() || !birthDateInput.value) {
+        statusMsg.textContent = "Inserisci nome, cognome e data di nascita prima di salvare.";
+        return;
+      }
+      const waConsent = consentInput.checked;
       state.full_name = (fullNameInput.value || "").trim();
       state.birth_date = (birthDateInput.value || "").trim();
       saveProfileLocal({ full_name: state.full_name, birth_date: state.birth_date });
@@ -442,15 +484,25 @@
       saveProfileBtn.disabled = true;
       statusMsg.textContent = "Salvataggio dati...";
       try {
-        await apiPost({
+        const response = await apiPost({
           action: "register",
           id: state.id,
           full_name: state.full_name,
-          birth_date: state.birth_date
+          birth_date: state.birth_date,
+          ...(phone ? {wa_phone: phone, wa_consent: waConsent} : {})
         });
-        statusMsg.textContent = "Dati salvati.";
-      } catch (_) {
-        statusMsg.textContent = "Salvati sul telefono; ricarica per verificare il foglio.";
+        if (!response || !response.ok) throw new Error(response?.error || "Salvataggio non riuscito.");
+        if (phone && response.wa_saved === true) {
+          clearPendingWhatsApp();
+          statusMsg.textContent = "Dati e numero WhatsApp salvati.";
+        } else if (phone) {
+          rememberPendingWhatsApp(phone, waConsent);
+          statusMsg.textContent = "Dati salvati. Il numero verrà confermato dallo staff al prossimo timbro, sulla stessa tessera.";
+        } else {
+          statusMsg.textContent = "Dati salvati.";
+        }
+      } catch (err) {
+        statusMsg.textContent = err.message || "Salvataggio sul foglio non verificato; riprova.";
       } finally {
         saveProfileBtn.disabled = false;
       }
@@ -458,6 +510,10 @@
 
     function openPinPanel(action) {
       pendingAction = action;
+      waSkip = false;
+      waPrompt.hidden = true;
+      staffPhoneInput.value = "";
+      staffConsentInput.checked = false;
       pinTitle.textContent = action === "reset"
         ? "Inserisci PIN per azzerare i timbri"
         : "Inserisci PIN per aggiungere 1 timbro";
@@ -468,6 +524,10 @@
 
     function closePinPanel() {
       pendingAction = null;
+      waPrompt.hidden = true;
+      waSkip = false;
+      staffPhoneInput.value = "";
+      staffConsentInput.checked = false;
       pinInput.value = "";
       pinPanel.classList.remove("open");
     }
@@ -500,6 +560,7 @@
     stampBtn.addEventListener("click", () => openPinPanel("add_stamp"));
     resetBtn.addEventListener("click", () => openPinPanel("reset"));
     pinCancelBtn.addEventListener("click", closePinPanel);
+    waSkipBtn.addEventListener("click", () => { waSkip = true; pinConfirmBtn.click(); });
 
     pinConfirmBtn.addEventListener("click", async () => {
       const pin = (pinInput.value || "").trim();
@@ -510,19 +571,40 @@
         return;
       }
 
+      const phone = waSkip ? "" : cleanPhone(waPrompt.hidden ? phoneInput.value : staffPhoneInput.value);
+      const consent = waPrompt.hidden ? consentInput.checked : staffConsentInput.checked;
+      if (action === "add_stamp" && !waSkip && ((phone && !validPhone(phone)) || (!waPrompt.hidden && !phone))) {
+        statusMsg.textContent = "Inserisci il numero con prefisso internazionale oppure continua senza WhatsApp.";
+        return;
+      }
       pinConfirmBtn.disabled = true;
       stampBtn.disabled = true;
       resetBtn.disabled = true;
       statusMsg.textContent = action === "reset" ? "Azzeramento in corso..." : "Convalida timbro...";
 
       try {
-        const res = await apiPost({ action, id: state.id, pin });
+        const res = await apiPost({ action, id: state.id, pin, ...(action === "add_stamp" ? {
+          wa_flow: true, expected_stamps: state.stamps, wa_skip: waSkip,
+          ...(phone ? {wa_phone: phone, wa_consent: consent} : {})
+        } : {}) });
+        if (res && res.needs_whatsapp === true) {
+          if (typeof res.stamps === "number") state.stamps = res.stamps;
+          refreshUI();
+          waPrompt.hidden = false;
+          staffPhoneInput.value = phoneInput.value;
+          staffConsentInput.checked = consentInput.checked;
+          waSkip = false;
+          statusMsg.textContent = "Completa il numero sulla stessa tessera e conferma il timbro.";
+          staffPhoneInput.focus();
+          return;
+        }
         if (res && res.ok) {
           if (action === "reset") {
             state.stamps = 0;
             statusMsg.textContent = "Timbri azzerati sul foglio.";
           } else {
             state.stamps = typeof res.stamps === "number" ? res.stamps : state.stamps + 1;
+            if (phone && !waSkip) clearPendingWhatsApp();
             statusMsg.textContent = state.stamps >= 5
               ? "Timbro aggiunto! 6° tatuaggio gratis (10×10) sbloccato."
               : "Timbro aggiunto sul foglio.";
@@ -530,6 +612,8 @@
           refreshUI();
           closePinPanel();
         } else {
+          if (res && typeof res.stamps === "number") { state.stamps = res.stamps; refreshUI(); }
+          waSkip = false;
           statusMsg.textContent = (res && res.error) || "PIN errato o errore.";
         }
       } catch (err) {
