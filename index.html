@@ -253,7 +253,9 @@
           <input id="consentInput" type="checkbox" style="width:auto;flex-shrink:0;margin-top:3px" />
           Acconsento a ricevere su WhatsApp gli avvisi del mio premio fedeltà. Posso revocare il consenso contattando lo studio.
         </label>
-        <button class="action-btn btn-staff" id="saveProfileBtn" type="button" style="margin-bottom:0;">Salva dati scheda</button>
+        <button class="action-btn btn-staff" id="saveProfileBtn" type="button">Salva dati scheda</button>
+        <button class="action-btn btn-dark" id="saveWaOnlyBtn" type="button" style="margin-bottom:0;">Salva solo WhatsApp (senza timbro)</button>
+        <div id="waSaveStatus" role="status" style="font-size:.82rem;margin-top:8px;color:var(--gold);text-align:left"></div>
       </div>
 
       <button class="action-btn btn-gold" id="shareBtn" type="button">Condividi</button>
@@ -329,6 +331,8 @@
     const pinCancelBtn = document.getElementById("pinCancelBtn");
 
     const phoneInput = document.getElementById("phoneInput");
+    const saveWaOnlyBtn = document.getElementById("saveWaOnlyBtn");
+    const waSaveStatus = document.getElementById("waSaveStatus");
     const consentInput = document.getElementById("consentInput");
     const waPrompt = document.getElementById("waPrompt");
     const staffPhoneInput = document.getElementById("staffPhoneInput");
@@ -393,6 +397,7 @@
       try { localStorage.removeItem("tf_loyalty_wa_pending_" + state.id); } catch (_) {}
       phoneInput.value = "";
       consentInput.checked = false;
+      waSaveStatus.textContent = "Numero salvato sul Google Fogli; non serve inserire un altro timbro.";
     }
     function rememberPendingWhatsApp(phone, consent) {
       try { localStorage.setItem("tf_loyalty_wa_pending_" + state.id, JSON.stringify({phone, consent})); } catch (_) {}
@@ -509,6 +514,18 @@
       }
     });
 
+    saveWaOnlyBtn.addEventListener("click", () => {
+      const phone = cleanPhone(phoneInput.value);
+      if (!validPhone(phone)) {
+        waSaveStatus.textContent = "Inserisci il numero con prefisso internazionale, per esempio +393331234567.";
+        phoneInput.focus();
+        return;
+      }
+      rememberPendingWhatsApp(phone, consentInput.checked);
+      waSaveStatus.textContent = "Conferma con il PIN dello studio. Nessun timbro sarà aggiunto.";
+      openPinPanel("save_whatsapp");
+      pinPanel.scrollIntoView({behavior:"smooth",block:"center"});
+    });
     function openPinPanel(action) {
       pendingAction = action;
       waSkip = false;
@@ -582,6 +599,7 @@
       stampBtn.disabled = true;
       resetBtn.disabled = true;
       statusMsg.textContent = action === "reset" ? "Azzeramento in corso..." : action === "save_whatsapp" ? "Salvataggio WhatsApp..." : "Convalida timbro...";
+      if (action === "save_whatsapp") { waSaveStatus.textContent = "Salvataggio WhatsApp in corso..."; saveWaOnlyBtn.disabled = true; }
 
       try {
         const res = await apiPost({ action, id: state.id, pin, ...(action === "add_stamp" ? {
@@ -620,10 +638,12 @@
           if (res && typeof res.stamps === "number") { state.stamps = res.stamps; refreshUI(); }
           waSkip = false;
           statusMsg.textContent = (res && res.error) || "PIN errato o errore.";
+          if (action === "save_whatsapp") waSaveStatus.textContent = statusMsg.textContent;
         }
       } catch (err) {
         if (action === "save_whatsapp") {
           statusMsg.textContent = "Salvataggio WhatsApp non verificato: controlla il foglio e riprova.";
+          waSaveStatus.textContent = statusMsg.textContent;
           return;
         }
         try {
@@ -639,6 +659,7 @@
         statusMsg.textContent = err.message || "Errore di rete durante l'operazione.";
       } finally {
         pinConfirmBtn.disabled = false;
+        saveWaOnlyBtn.disabled = false;
         stampBtn.disabled = false;
         resetBtn.disabled = false;
       }
